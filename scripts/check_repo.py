@@ -4,7 +4,7 @@ Lightweight repository hygiene checker for agent-personal-rules.
 
 Checks:
 1. Required repository files exist.
-2. Every README.md section referenced in AGENTS.md (Section 6) exists in README.md.
+2. Every README.md section referenced in AGENTS.md ("规则维护" -> "维护流程") exists in README.md.
 3. .github/ISSUE_TEMPLATE/rules-feedback.yml has expected required fields.
 4. No secret/token patterns or Git merge conflict markers exist in repo files.
 
@@ -38,13 +38,20 @@ SECRET_PATTERNS = (
 CONFLICT_PATTERN = re.compile(r"(?m)^(<<<<<<< |=======$|>>>>>>> )")
 
 
-def extract_section_6(agents_text: str) -> str:
-    m = re.search(r"(?m)^## 6 .+$", agents_text)
+def extract_maintenance_section(agents_text: str) -> str:
+    m = re.search(r"(?m)^## [0-9]+ 规则维护\s*$", agents_text)
     if not m:
         return ""
     rest = agents_text[m.start() :]
     next_h2 = re.search(r"(?m)^## [0-9]+ ", rest[len(m.group(0)) :])
-    return rest[: len(m.group(0)) + next_h2.start()] if next_h2 else rest
+    section = rest[: len(m.group(0)) + next_h2.start()] if next_h2 else rest
+
+    sub = re.search(r"(?m)^### [0-9]+\.[0-9]+ 维护流程\s*$", section)
+    if not sub:
+        return section
+    sub_rest = section[sub.start() :]
+    next_h3 = re.search(r"(?m)^### [0-9]+\.[0-9]+ ", sub_rest[len(sub.group(0)) :])
+    return sub_rest[: len(sub.group(0)) + next_h3.start()] if next_h3 else sub_rest
 
 
 def check_repo(repo: Path) -> list[str]:
@@ -60,20 +67,20 @@ def check_repo(repo: Path) -> list[str]:
     readme_text = (repo / "README.md").read_text(encoding="utf-8")
     form_text = (repo / ".github/ISSUE_TEMPLATE/rules-feedback.yml").read_text(encoding="utf-8")
 
-    # 1. Verify README.md headings referenced in AGENTS.md Section 6 exist
+    # 1. Verify README.md headings referenced in AGENTS.md maintenance workflow exist
     readme_headings = set(re.findall(r"(?m)^##\s+(.+?)\s*$", readme_text))
-    sec6 = extract_section_6(agents_text)
-    if not sec6:
-        issues.append("AGENTS.md 缺少第 6 节（规则维护）")
+    maint_sec = extract_maintenance_section(agents_text)
+    if not maint_sec:
+        issues.append("AGENTS.md 缺少「规则维护」章节")
     else:
-        bullet_lines = [ln for ln in sec6.splitlines() if ln.lstrip().startswith("- ")]
+        bullet_lines = [ln for ln in maint_sec.splitlines() if ln.lstrip().startswith("- ")]
         referenced_sections: list[str] = []
         for ln in bullet_lines:
             # Skip trigger phrase like 用户说“更新规则”
             cleaned = re.sub(r"用户说[“\"][^”\"]+[”\"]", "", ln)
             referenced_sections.extend(re.findall(r"[“\"]([^”\"]+)[”\"]", cleaned))
         if not referenced_sections:
-            issues.append("AGENTS.md 第 6 节未检测到任何 README 章节引用")
+            issues.append("AGENTS.md「规则维护」章节未检测到任何 README 章节引用")
         for ref in referenced_sections:
             if ref not in readme_headings:
                 issues.append(
@@ -121,7 +128,10 @@ def run_self_test() -> None:
         root = Path(tmp)
         (root / ".github/ISSUE_TEMPLATE").mkdir(parents=True)
         good_agents = (
-            "# 个人偏好\n\n## 6 规则维护\n\n"
+            "# 个人偏好\n\n## 5 规则维护\n\n"
+            "### 5.1 偏好积累\n\n"
+            "- 同意后按 5.2“非README章节名”处理。\n\n"
+            "### 5.2 维护流程\n\n"
             "- **修改规则**：按“修改规则”执行。\n"
             "- **同步规则**：用户说“更新规则”时，按“同步已有规则”执行。\n"
         )
@@ -138,7 +148,7 @@ def run_self_test() -> None:
 
         # Negative test 1: broken README section reference
         (root / "AGENTS.md").write_text(
-            "# 个人偏好\n\n## 6 规则维护\n\n- **修改规则**：按“不存在章节”执行。\n",
+            "# 个人偏好\n\n## 5 规则维护\n\n### 5.2 维护流程\n\n- **修改规则**：按“不存在章节”执行。\n",
             encoding="utf-8",
         )
         errs = check_repo(root)
