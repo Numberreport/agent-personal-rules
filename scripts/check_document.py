@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Check the length of the direct body of each Markdown section."""
+"""Check the display width of the direct body of each Markdown section."""
 
 from __future__ import annotations
 
 import argparse
-import re
 import sys
+import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -14,26 +14,29 @@ if TYPE_CHECKING:
     from markdown_it.token import Token
 
 
-MAX_SECTION_LENGTH = 80
-WORD_PATTERN = re.compile(r"[A-Za-z0-9]+(?:[-_./][A-Za-z0-9]+)*|[^\W\d_]")
-HTML_LINE_BREAK = re.compile(r"<br(?=[\s/>])", re.IGNORECASE)
+MAX_SECTION_WIDTH = 200
 
 
-def count_words(text: str) -> int:
-    return len(WORD_PATTERN.findall(text))
+def display_width(text: str) -> int:
+    width = 0
+    for ch in text:
+        if ch.isspace():
+            continue
+        width += 2 if unicodedata.east_asian_width(ch) in {"W", "F"} else 1
+    return width
 
 
 def section_lengths(tokens: list[Token]) -> Iterator[tuple[int, str, int]]:
     heading = None
-    length = 0
+    width = 0
     in_table = False
 
     for index, token in enumerate(tokens):
         if token.type == "heading_open" and token.level == 0:
             if heading is not None:
-                yield (*heading, length)
+                yield (*heading, width)
             heading = (token.map[0] + 1, tokens[index + 1].content)
-            length = 0
+            width = 0
         elif token.type == "table_open":
             in_table = True
         elif token.type == "table_close":
@@ -42,22 +45,16 @@ def section_lengths(tokens: list[Token]) -> Iterator[tuple[int, str, int]]:
             previous = tokens[index - 1]
             if previous.type == "heading_open" and previous.level == 0:
                 continue
-            parts: list[str] = []
             for child in token.children or ():
                 if child.type in {"text", "code_inline"}:
-                    parts.append(child.content)
-                elif child.type in {"softbreak", "hardbreak", "image"} or (
-                    child.type == "html_inline" and HTML_LINE_BREAK.match(child.content)
-                ):
-                    parts.append(" ")
-            length += count_words("".join(parts))
+                    width += display_width(child.content)
 
     if heading is not None:
-        yield (*heading, length)
+        yield (*heading, width)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查每节直属正文的字数。")
+    parser = argparse.ArgumentParser(description="检查每节直属正文的显示宽度。")
     parser.add_argument("document", type=Path, help="要检查的 Markdown 文档")
     document = parser.parse_args().document
 
@@ -74,19 +71,19 @@ def main() -> int:
     tokens = MarkdownIt("commonmark").enable("table").parse(source)
     checked = 0
     failures = 0
-    for line, heading, length in section_lengths(tokens):
+    for line, heading, width in section_lengths(tokens):
         checked += 1
-        if length > MAX_SECTION_LENGTH:
+        if width > MAX_SECTION_WIDTH:
             failures += 1
             print(
-                f"{document}:{line}: {heading} 有 {length} 字，"
-                f"超出 {length - MAX_SECTION_LENGTH} 字（上限 {MAX_SECTION_LENGTH}）",
+                f"{document}:{line}: {heading} 宽度为 {width}，"
+                f"超出 {width - MAX_SECTION_WIDTH}（上限 {MAX_SECTION_WIDTH}）",
                 file=sys.stderr,
             )
 
     if failures:
         return 1
-    print(f"{document}：检查 {checked} 节，均未超过 {MAX_SECTION_LENGTH} 字。")
+    print(f"{document}：检查 {checked} 节，均未超过上限 {MAX_SECTION_WIDTH}。")
     return 0
 
 
