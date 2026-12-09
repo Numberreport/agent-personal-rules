@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from markdown_it.token import Token
 
 
-MAX_SECTION_LENGTH = 150
+MAX_SECTION_LENGTH = 80
 WORD_PATTERN = re.compile(r"[A-Za-z0-9]+(?:[-_./][A-Za-z0-9]+)*|[^\W\d_]")
 HTML_LINE_BREAK = re.compile(r"<br(?=[\s/>])", re.IGNORECASE)
 
