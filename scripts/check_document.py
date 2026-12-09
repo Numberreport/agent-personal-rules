@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 MAX_SECTION_LENGTH = 150
 WORD_PATTERN = re.compile(r"[A-Za-z0-9]+(?:[-_./][A-Za-z0-9]+)*|[^\W\d_]")
+HTML_LINE_BREAK = re.compile(r"<br(?=[\s/>])", re.IGNORECASE)
 
 
 def count_words(text: str) -> int:
@@ -41,9 +42,15 @@ def section_lengths(tokens: list[Token]) -> Iterator[tuple[int, str, int]]:
             previous = tokens[index - 1]
             if previous.type == "heading_open" and previous.level == 0:
                 continue
+            parts: list[str] = []
             for child in token.children or ():
                 if child.type in {"text", "code_inline"}:
-                    length += count_words(child.content)
+                    parts.append(child.content)
+                elif child.type in {"softbreak", "hardbreak", "image"} or (
+                    child.type == "html_inline" and HTML_LINE_BREAK.match(child.content)
+                ):
+                    parts.append(" ")
+            length += count_words("".join(parts))
 
     if heading is not None:
         yield (*heading, length)
