@@ -87,6 +87,13 @@ def check_repo(repo: Path) -> list[str]:
                     f"AGENTS.md 引用了 README.md 章节「{ref}」，但在 README.md 二级标题中未找到"
                 )
 
+    # 1b. Verify explicit `README 的“...”` references anywhere in AGENTS.md
+    for ref in re.findall(r"README\s*的[“\"]([^”\"]+)[”\"]", agents_text):
+        if ref not in readme_headings:
+            issues.append(
+                f"AGENTS.md 引用了 README.md 章节「{ref}」，但在 README.md 二级标题中未找到"
+            )
+
     # 2. Verify issue template required fields
     for key in (
         "name:",
@@ -128,14 +135,16 @@ def run_self_test() -> None:
         root = Path(tmp)
         (root / ".github/ISSUE_TEMPLATE").mkdir(parents=True)
         good_agents = (
-            "# 个人偏好\n\n## 5 规则维护\n\n"
+            "# 个人偏好\n\n### 1.3 正式文档\n\n"
+            "- **正文长度**：按本规则仓库 README 的“正文长度检查”检查。\n\n"
+            "## 5 规则维护\n\n"
             "### 5.1 偏好积累\n\n"
             "- 同意后按 5.2“非README章节名”处理。\n\n"
             "### 5.2 维护流程\n\n"
             "- **修改规则**：按“修改规则”执行。\n"
             "- **同步规则**：用户说“更新规则”时，按“同步已有规则”执行。\n"
         )
-        good_readme = "# 说明\n\n## 修改规则\n\n## 同步已有规则\n"
+        good_readme = "# 说明\n\n## 正文长度检查\n\n## 修改规则\n\n## 同步已有规则\n"
         good_form = (
             "name: 规则反馈\ndescription: x\ntitle: x\nbody:\n"
             "  - id: situation\n  - id: location\n  - id: suggestion\n"
@@ -162,6 +171,15 @@ def run_self_test() -> None:
         )
         errs = check_repo(root)
         assert any("缺少「维护流程」子节" in e for e in errs), f"Expected missing subsection error, got: {errs}"
+        (root / "AGENTS.md").write_text(good_agents, encoding="utf-8")
+
+        # Negative test 1c: broken `README 的“...”` reference outside maintenance section
+        (root / "AGENTS.md").write_text(
+            good_agents.replace("正文长度检查", "不存在的长度检查"),
+            encoding="utf-8",
+        )
+        errs = check_repo(root)
+        assert any("不存在的长度检查" in e for e in errs), f"Expected missing README ref error, got: {errs}"
         (root / "AGENTS.md").write_text(good_agents, encoding="utf-8")
 
         # Negative test 2: leaked secret

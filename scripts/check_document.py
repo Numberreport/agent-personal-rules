@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,6 +15,11 @@ if TYPE_CHECKING:
 
 
 MAX_SECTION_LENGTH = 200
+WORD_PATTERN = re.compile(r"[A-Za-z0-9]+(?:[-_./][A-Za-z0-9]+)*|[^\W\d_]")
+
+
+def count_words(text: str) -> int:
+    return len(WORD_PATTERN.findall(text))
 
 
 def section_lengths(tokens: list[Token]) -> Iterator[tuple[int, str, int]]:
@@ -37,14 +43,14 @@ def section_lengths(tokens: list[Token]) -> Iterator[tuple[int, str, int]]:
                 continue
             for child in token.children or ():
                 if child.type in {"text", "code_inline"}:
-                    length += sum(not char.isspace() for char in child.content)
+                    length += count_words(child.content)
 
     if heading is not None:
         yield (*heading, length)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="检查每节直属正文的字符数。")
+    parser = argparse.ArgumentParser(description="检查每节直属正文的字数。")
     parser.add_argument("document", type=Path, help="要检查的 Markdown 文档")
     document = parser.parse_args().document
 
@@ -66,14 +72,14 @@ def main() -> int:
         if length > MAX_SECTION_LENGTH:
             failures += 1
             print(
-                f"{document}:{line}: {heading} 有 {length} 字符，"
-                f"超出 {length - MAX_SECTION_LENGTH} 字符（上限 {MAX_SECTION_LENGTH}）",
+                f"{document}:{line}: {heading} 有 {length} 字，"
+                f"超出 {length - MAX_SECTION_LENGTH} 字（上限 {MAX_SECTION_LENGTH}）",
                 file=sys.stderr,
             )
 
     if failures:
         return 1
-    print(f"{document}：检查 {checked} 节，均未超过 {MAX_SECTION_LENGTH} 字符。")
+    print(f"{document}：检查 {checked} 节，均未超过 {MAX_SECTION_LENGTH} 字。")
     return 0
 
 
