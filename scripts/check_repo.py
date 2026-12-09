@@ -38,20 +38,20 @@ SECRET_PATTERNS = (
 CONFLICT_PATTERN = re.compile(r"(?m)^(<<<<<<< |=======$|>>>>>>> )")
 
 
-def extract_maintenance_section(agents_text: str) -> str:
+def extract_maintenance_section(agents_text: str) -> tuple[str, str | None]:
     m = re.search(r"(?m)^## [0-9]+ 规则维护\s*$", agents_text)
     if not m:
-        return ""
+        return "", "AGENTS.md 缺少「规则维护」章节"
     rest = agents_text[m.start() :]
     next_h2 = re.search(r"(?m)^## [0-9]+ ", rest[len(m.group(0)) :])
     section = rest[: len(m.group(0)) + next_h2.start()] if next_h2 else rest
 
     sub = re.search(r"(?m)^### [0-9]+\.[0-9]+ 维护流程\s*$", section)
     if not sub:
-        return section
+        return "", "AGENTS.md「规则维护」下缺少「维护流程」子节"
     sub_rest = section[sub.start() :]
     next_h3 = re.search(r"(?m)^### [0-9]+\.[0-9]+ ", sub_rest[len(sub.group(0)) :])
-    return sub_rest[: len(sub.group(0)) + next_h3.start()] if next_h3 else sub_rest
+    return (sub_rest[: len(sub.group(0)) + next_h3.start()] if next_h3 else sub_rest), None
 
 
 def check_repo(repo: Path) -> list[str]:
@@ -69,9 +69,9 @@ def check_repo(repo: Path) -> list[str]:
 
     # 1. Verify README.md headings referenced in AGENTS.md maintenance workflow exist
     readme_headings = set(re.findall(r"(?m)^##\s+(.+?)\s*$", readme_text))
-    maint_sec = extract_maintenance_section(agents_text)
-    if not maint_sec:
-        issues.append("AGENTS.md 缺少「规则维护」章节")
+    maint_sec, maint_err = extract_maintenance_section(agents_text)
+    if maint_err:
+        issues.append(maint_err)
     else:
         bullet_lines = [ln for ln in maint_sec.splitlines() if ln.lstrip().startswith("- ")]
         referenced_sections: list[str] = []
@@ -153,6 +153,15 @@ def run_self_test() -> None:
         )
         errs = check_repo(root)
         assert any("不存在章节" in e for e in errs), f"Expected missing section error, got: {errs}"
+
+        # Negative test 1b: renamed or missing maintenance workflow subsection
+        (root / "AGENTS.md").write_text(
+            "# 个人偏好\n\n## 5 规则维护\n\n### 5.1 偏好积累\n\n- 按“修改规则”处理。\n\n"
+            "### 5.2 维护操作\n\n- **修改规则**：按“修改规则”执行。\n",
+            encoding="utf-8",
+        )
+        errs = check_repo(root)
+        assert any("缺少「维护流程」子节" in e for e in errs), f"Expected missing subsection error, got: {errs}"
         (root / "AGENTS.md").write_text(good_agents, encoding="utf-8")
 
         # Negative test 2: leaked secret
