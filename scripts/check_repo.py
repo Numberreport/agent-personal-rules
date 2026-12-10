@@ -68,7 +68,9 @@ def check_repo(repo: Path) -> list[str]:
     form_text = (repo / ".github/ISSUE_TEMPLATE/rules-feedback.yml").read_text(encoding="utf-8")
 
     # 1. Verify README.md headings referenced in AGENTS.md maintenance workflow exist
-    readme_headings = set(re.findall(r"(?m)^##\s+(.+?)\s*$", readme_text))
+    readme_headings = set(
+        re.findall(r"(?m)^##\s+(?:[0-9]+(?:\.[0-9]+)*\s+)?(.+?)\s*$", readme_text)
+    )
     maint_sec, maint_err = extract_maintenance_section(agents_text)
     if maint_err:
         issues.append(maint_err)
@@ -144,7 +146,7 @@ def run_self_test() -> None:
             "- **修改规则**：按“修改规则”执行。\n"
             "- **同步规则**：用户说“更新规则”时，按“同步已有规则”执行。\n"
         )
-        good_readme = "# 说明\n\n## 正文长度检查\n\n## 修改规则\n\n## 同步已有规则\n"
+        good_readme = "# 说明\n\n## 1 正文长度检查\n\n## 2 修改规则\n\n## 3 同步已有规则\n"
         good_form = (
             "name: 规则反馈\ndescription: x\ntitle: x\nbody:\n"
             "  - id: situation\n  - id: location\n  - id: suggestion\n"
